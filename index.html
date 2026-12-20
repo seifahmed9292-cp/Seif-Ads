@@ -65,8 +65,14 @@
     #authScreen {
       position: fixed; inset: 0; z-index: 100;
       background: linear-gradient(155deg, #071740 0%, #0b2563 55%, #153c94 100%);
-      display: flex; align-items: center; justify-content: center;
+      display: none; align-items: center; justify-content: center;
       padding: 20px;
+    }
+    #splashScreen {
+      position: fixed; inset: 0; z-index: 110;
+      background: linear-gradient(155deg, #071740 0%, #0b2563 55%, #153c94 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; gap: 12px;
     }
     .auth-card {
       width: 100%; max-width: 400px;
@@ -319,6 +325,13 @@
   </style>
 </head>
 <body>
+
+  <!-- ==================== SPLASH SCREEN ==================== -->
+  <div id="splashScreen">
+    <div class="auth-logo" style="margin:0;">سيف</div>
+    <div style="font-size:16px; font-weight:800;">شركة سيف للدعاية والإعلان</div>
+    <div style="font-size:12px; opacity:0.8;">جاري فتح النظام...</div>
+  </div>
 
   <!-- ==================== LOCKED LOGIN SCREEN ==================== -->
   <div id="authScreen">
@@ -926,10 +939,30 @@
     function fmt(n) { return Math.round(Number(n) || 0).toLocaleString('ar-EG') + ' ج.م'; }
     function unitLabel(u) { return u === 'm2' ? 'م²' : u === 'meter' ? 'م.ط' : 'قطعة'; }
 
-    // ==================== AUTHENTICATION ====================
+    // ==================== AUTHENTICATION (PERSISTENT) ====================
+    const SESSION_KEY = 'seif_ads_saved_session';
+
+    // Ensure Firebase remembers the device permanently until manual logout
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+
+    // Instant open if this device already logged in before (prevents login screen flash on refresh or offline)
+    (function checkSavedSessionInstant() {
+      const savedEmail = localStorage.getItem(SESSION_KEY);
+      if (savedEmail) {
+        activeUser = USER_MAP[savedEmail] || savedEmail.split('@')[0];
+        document.getElementById('splashScreen').style.display = 'none';
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        document.getElementById('settingsUserLabel').textContent = `${activeUser} (${savedEmail})`;
+        renderAll();
+      }
+    })();
+
     auth.onAuthStateChanged((user) => {
+      document.getElementById('splashScreen').style.display = 'none';
       if (user) {
         const email = (user.email || '').toLowerCase();
+        localStorage.setItem(SESSION_KEY, email);
         activeUser = USER_MAP[email] || email.split('@')[0];
         document.getElementById('authScreen').style.display = 'none';
         document.getElementById('mainApp').style.display = 'block';
@@ -937,9 +970,12 @@
         renderAll();
         startFirestoreSync();
       } else {
-        if (unsubFirestore) { unsubFirestore(); unsubFirestore = null; }
-        document.getElementById('mainApp').style.display = 'none';
-        document.getElementById('authScreen').style.display = 'flex';
+        // Only lock the screen if user is NOT saved locally (or explicitly logged out)
+        if (!localStorage.getItem(SESSION_KEY)) {
+          if (unsubFirestore) { unsubFirestore(); unsubFirestore = null; }
+          document.getElementById('mainApp').style.display = 'none';
+          document.getElementById('authScreen').style.display = 'flex';
+        }
       }
     });
 
@@ -956,12 +992,14 @@
       btn.disabled = true;
       btn.textContent = 'جاري التحقق...';
 
-      auth.signInWithEmailAndPassword(userInp, pass)
+      auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+        .then(() => auth.signInWithEmailAndPassword(userInp, pass))
         .then(() => {
+          localStorage.setItem(SESSION_KEY, userInp);
           btn.disabled = false;
           btn.textContent = '🔐 دخول للنظام';
           document.getElementById('loginPass').value = '';
-          showToast('تم تسجيل الدخول بنجاح ✓');
+          showToast('تم تسجيل الدخول وحفظ الجهاز ✓');
         })
         .catch(() => {
           btn.disabled = false;
@@ -973,8 +1011,12 @@
 
     function handleLogout() {
       if (!confirm('متأكد إنك عاوز تسجل خروج من التطبيق؟')) return;
+      localStorage.removeItem(SESSION_KEY);
       closeModal('settingsModal');
-      auth.signOut();
+      auth.signOut().then(() => {
+        document.getElementById('mainApp').style.display = 'none';
+        document.getElementById('authScreen').style.display = 'flex';
+      });
     }
 
     function startFirestoreSync() {

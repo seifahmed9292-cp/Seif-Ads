@@ -1,4 +1,4 @@
-const CACHE_NAME = 'seif-ads-v2';
+const CACHE_NAME = 'seif-ads-v3';
 const ASSETS = [
   './',
   './index.html',
