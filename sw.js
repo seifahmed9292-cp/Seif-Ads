@@ -1,4 +1,4 @@
-const CACHE_NAME = 'seif-ads-v1';
+const CACHE_NAME = 'seif-ads-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -21,7 +21,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (event.request.url.includes('firestore.googleapis.com') || event.request.url.includes('firebase')) return;
+  if (event.request.url.includes('firestore.googleapis.com') || event.request.url.includes('firebase') || event.request.url.includes('identitytoolkit')) return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const net = fetch(event.request).then((res) => {
